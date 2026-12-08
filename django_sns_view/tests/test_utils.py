@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from unittest.mock import MagicMock, patch
 
 from cryptography import x509
@@ -5,7 +6,7 @@ from django.test import override_settings
 from requests.exceptions import HTTPError
 import requests
 
-from ..types import SubscriptionConfirmation
+from ..types import SNSPayload, SubscriptionConfirmation
 from ..utils import (
     REQUEST_TIMEOUT_SECONDS,
     confirm_subscription,
@@ -13,7 +14,12 @@ from ..utils import (
     verify_notification,
 )
 from .helpers import SNSBaseTest
-from .test_data.notifications import SNS_SUBSCRIPTION_NOTIFICATION
+from .test_data.notifications import (
+    SNS_NOTIFICATION,
+    SNS_NOTIFICATION_NO_SUBJECT,
+    SNS_SUBSCRIPTION_NOTIFICATION,
+    SNS_UNSUBSCRIBE_NOTIFICATION,
+)
 
 
 def make_confirmation(subscribe_url: str) -> SubscriptionConfirmation:
@@ -78,6 +84,38 @@ class VerificationTest(SNSBaseTest):
         mock.return_value = self.x509_cert
         result = verify_notification(self.sns_notification_no_subject)
         self.assertTrue(result)
+
+    @patch("django_sns_view.utils.get_x509_cert")
+    def test_verify_confirmations(self, mock: MagicMock) -> None:
+        """Test the verification of valid subscribe and unsubscribe confirmations"""
+        mock.return_value = self.x509_cert
+        for payload in (self.sns_confirmation, self.sns_unsubscribe):
+            with self.subTest(type=payload.Type):
+                self.assertTrue(verify_notification(payload))
+
+    @patch("django_sns_view.utils.get_x509_cert")
+    def test_verify_tampered_field(self, mock: MagicMock) -> None:
+        """Test that changing any signed field fails verification"""
+        mock.return_value = self.x509_cert
+        cases: tuple[tuple[Mapping[str, object], str, str], ...] = (
+            (SNS_NOTIFICATION, "Message", '{"hello": "mars"}'),
+            (SNS_NOTIFICATION, "MessageId", "00000000-0000-0000-0000-000000000000"),
+            (SNS_NOTIFICATION, "Subject", "Another Subject"),
+            (SNS_NOTIFICATION, "Timestamp", "2018-01-07T04:21:12.743Z"),
+            (SNS_NOTIFICATION, "TopicArn", "arn:aws:sns:us-east-1:123456789012:other"),
+            (SNS_NOTIFICATION_NO_SUBJECT, "Subject", "Added Subject"),
+            (SNS_SUBSCRIPTION_NOTIFICATION, "Token", "0123456789abcdef"),
+            (
+                SNS_SUBSCRIPTION_NOTIFICATION,
+                "SubscribeURL",
+                "https://sns.us-east-1.amazonaws.com/?Action=ConfirmSubscription",
+            ),
+            (SNS_UNSUBSCRIBE_NOTIFICATION, "Type", "SubscriptionConfirmation"),
+        )
+        for sample, field, value in cases:
+            with self.subTest(type=sample["Type"], field=field):
+                payload = SNSPayload.model_validate({**sample, field: value}).root
+                self.assertFalse(verify_notification(payload))
 
 
 class ConfirmSubscriptionTest(SNSBaseTest):
