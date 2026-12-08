@@ -1,7 +1,11 @@
-from typing import Literal
+from typing import Annotated, Literal
 import uuid
 
 import pydantic
+
+type HttpsUrl = Annotated[
+    pydantic.HttpUrl, pydantic.UrlConstraints(allowed_schemes=["https"])
+]
 
 
 class BaseSNSPayload(pydantic.BaseModel):
@@ -13,19 +17,19 @@ class BaseSNSPayload(pydantic.BaseModel):
     Timestamp: str
     SignatureVersion: str
     Signature: pydantic.Base64Bytes
-    SigningCertURL: pydantic.HttpUrl
+    SigningCertURL: HttpsUrl
 
 
 class SubscriptionConfirmation(BaseSNSPayload):
     Type: Literal["SubscriptionConfirmation"]
     Token: str
-    SubscribeURL: pydantic.HttpUrl
+    SubscribeURL: HttpsUrl
 
 
 class UnsubscribeConfirmation(BaseSNSPayload):
     Type: Literal["UnsubscribeConfirmation"]
     Token: str
-    SubscribeURL: pydantic.HttpUrl
+    SubscribeURL: HttpsUrl
 
 
 class Notification(BaseSNSPayload):
