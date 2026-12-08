@@ -30,6 +30,6 @@ class SNSBaseTest(TestCase):
         SNS_UNSUBSCRIBE_NOTIFICATION
     )
 
-    with open(DIRNAME + ("/test_data/example.pem")) as keyfileobj:
+    with open(DIRNAME + "/test_data/test-only-signing-cert.pem") as keyfileobj:
         pemfile = keyfileobj.read().encode()
     x509_cert = x509.load_pem_x509_certificate(pemfile)

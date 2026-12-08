@@ -24,6 +24,14 @@ Setting `SNS_CERT_DOMAIN_REGEX` or `SNS_SUBSCRIBE_DOMAIN_REGEX` replaces its def
 
 Both outbound requests (downloading the signing certificate from `SigningCertURL` and visiting `SubscribeURL` to confirm a subscription) use a 10-second timeout and do not follow redirects.
 
+`SignatureVersion` must be `"2"` (SNS signature version 2, SHA-256), regardless of `SNS_VERIFY_CERTIFICATE`. A message with any other `SignatureVersion`, such as `1` (SHA-1), gets a 400 response with the body `Invalid payload`. When `SNS_VERIFY_CERTIFICATE` is `True`, the view also verifies the message's SHA-256 signature against the certificate downloaded from `SigningCertURL`.
+
+Amazon SNS topics sign with version 1 by default, so every topic that sends to the view must have its `SignatureVersion` attribute set to `2`. In Terraform, set `signature_version = 2` on the `aws_sns_topic` resource. With the AWS CLI, set `TOPIC_ARN` to the topic's ARN and run:
+
+```sh
+aws sns set-topic-attributes --topic-arn "$TOPIC_ARN" --attribute-name SignatureVersion --attribute-value 2
+```
+
 ## SNSEndpoint Attributes
 
 ```py

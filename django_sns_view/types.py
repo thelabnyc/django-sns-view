@@ -15,7 +15,7 @@ class BaseSNSPayload(pydantic.BaseModel):
     # This must be left as a string and not parsed into datetime so that
     # signature calculation still works
     Timestamp: str
-    SignatureVersion: str
+    SignatureVersion: Literal["2"]
     Signature: pydantic.Base64Bytes
     SigningCertURL: HttpsUrl
 

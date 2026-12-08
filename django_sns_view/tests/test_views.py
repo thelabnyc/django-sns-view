@@ -13,6 +13,7 @@ from ..views import SNSEndpoint
 from .helpers import SNSBaseTest
 from .test_data.notifications import (
     SNS_NOTIFICATION,
+    SNS_NOTIFICATION_NO_SUBJECT,
     SNS_SUBSCRIPTION_NOTIFICATION,
     SNS_UNSUBSCRIBE_NOTIFICATION,
 )
@@ -120,6 +121,61 @@ class SNSEndpointTestCase(SNSBaseTest):
         response = self.post_payload(SNS_NOTIFICATION)
         self.assertEqual(response.status_code, 200)
         mock.assert_called_once()
+
+    @override_settings(SNS_VERIFY_CERTIFICATE=True)
+    @patch.object(SNSEndpoint, "handle_message")
+    @patch("django_sns_view.utils.requests.get")
+    @patch("django_sns_view.utils.get_x509_cert")
+    def test_signature_verified(
+        self, get_cert: MagicMock, get: MagicMock, handle: MagicMock
+    ) -> None:
+        """Test messages signed with the test certificate"""
+        get_cert.return_value = self.x509_cert
+        get.return_value.status_code = 200
+        cases = (
+            (SNS_NOTIFICATION, "OK"),
+            (SNS_NOTIFICATION_NO_SUBJECT, "OK"),
+            (SNS_SUBSCRIPTION_NOTIFICATION, "OK"),
+            (SNS_UNSUBSCRIBE_NOTIFICATION, "UnsubscribeConfirmation Not Handled"),
+        )
+        for payload, body in cases:
+            with self.subTest(type=payload["Type"]):
+                response = self.post_payload(payload)
+                assert isinstance(response, HttpResponse)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.content.decode("ascii"), body)
+        self.assertEqual(handle.call_count, 2)
+        get.assert_called_once()
+
+    @patch.object(SNSEndpoint, "handle_message")
+    @patch("django_sns_view.utils.requests.get")
+    def test_signature_version_1(self, get: MagicMock, handle: MagicMock) -> None:
+        """Test that SHA-1 signed messages are refused, with or without verification"""
+        payloads = (
+            SNS_NOTIFICATION,
+            SNS_SUBSCRIPTION_NOTIFICATION,
+            SNS_UNSUBSCRIBE_NOTIFICATION,
+        )
+        for verify in (True, False):
+            for payload in payloads:
+                with (
+                    self.subTest(verify=verify, type=payload["Type"]),
+                    self.settings(SNS_VERIFY_CERTIFICATE=verify),
+                ):
+                    response = self.post_payload({**payload, "SignatureVersion": "1"})
+                    self.assertBadRequest(response, "Invalid payload")
+        get.assert_not_called()
+        handle.assert_not_called()
+
+    @override_settings(SNS_VERIFY_CERTIFICATE=True)
+    @patch.object(SNSEndpoint, "handle_message")
+    @patch("django_sns_view.utils.get_x509_cert")
+    def test_tampered_message(self, get_cert: MagicMock, handle: MagicMock) -> None:
+        """Test a message changed after it was signed"""
+        get_cert.return_value = self.x509_cert
+        response = self.post_payload({**SNS_NOTIFICATION, "Message": "tampered"})
+        self.assertBadRequest(response, "Improper Signature")
+        handle.assert_not_called()
 
     def test_invalid_notification_json(self) -> None:
         """Test if the notification does not have a JSON body"""
