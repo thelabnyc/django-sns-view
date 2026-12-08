@@ -13,11 +13,14 @@ pip install django-sns-view2
 ## Default Django Settings
 
 ```py
-SNS_CERT_DOMAIN_REGEX = (
-    r"sns.[a-z0-9\-]+.amazonaws.com$"  # Regex to match on cert domain
-)
+SNS_CERT_DOMAIN_REGEX = r"^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$"  # Regex the SigningCertURL host must match
+SNS_SUBSCRIBE_DOMAIN_REGEX = r"^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$"  # Regex the SubscribeURL host must match before confirming
 SNS_VERIFY_CERTIFICATE = True  # Whether to verify signature against certificate
 ```
+
+Both `SNS_CERT_DOMAIN_REGEX` and `SNS_SUBSCRIBE_DOMAIN_REGEX` default to `^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$`, which matches only `sns.<region>.amazonaws.com` and `sns.<region>.amazonaws.com.cn` hosts. Setting either one replaces the default. Since the view matches a custom pattern against the URL's host with Python's `re.search`, start it with `^` and end it with `$`—without them, it can match part of a longer host.
+
+`SigningCertURL` and `SubscribeURL` must both use `https`. A message with an `http` URL in either field gets a 400 response with the body `Invalid payload`.
 
 ## SNSEndpoint Attributes
 
@@ -31,8 +34,12 @@ allowed_message_types = [
 ]
 cert_domain_settings_key = "SNS_CERT_DOMAIN_REGEX"
 sns_verify_settings_key = "SNS_VERIFY_CERTIFICATE"
-topic_settings_key = ""  # If you would like to subscribe this endpoint only certain topics, create a setting containing a list of topics that are allowed.
+topic_settings_key = (
+    ""  # Django setting name for allowed topic ARNs (empty accepts all)
+)
 ```
+
+When `topic_settings_key` names a setting, the view checks the topic against that setting's list in two places: the `X-Amz-Sns-Topic-Arn` request header and the `TopicArn` field in the message body. A missing header gets a 400 response (`No TopicArn Header`), and a topic not in the list in either place gets a 400 response (`Bad Topic`). The header isn't covered by the SNS signature, so anyone could set it. The `TopicArn` in the body is covered by the signature, so that's the check that counts. The topic check runs before the view downloads any certificate.
 
 ### Usage
 
