@@ -11,7 +11,7 @@ from django.test.utils import override_settings
 from ..types import Notification
 from ..views import SNSEndpoint
 from .helpers import SNSBaseTest
-from .test_data.notifications import SNS_NOTIFICATION
+from .test_data.notifications import SNS_NOTIFICATION, SNS_SUBSCRIPTION_NOTIFICATION
 
 
 @override_settings(SNS_VERIFY_CERTIFICATE=False)
@@ -114,6 +114,36 @@ class SNSEndpointTestCase(SNSBaseTest):
                 notification["SigningCertURL"] = f"https://{host}/cert.pem"
                 response = self.post_payload(notification)
                 self.assertBadRequest(response, "Improper Certificate Location")
+
+    def test_http_certificate_url(self) -> None:
+        """Test that the certificate URL must use https"""
+        notification = deepcopy(SNS_NOTIFICATION)
+        notification["SigningCertURL"] = str(notification["SigningCertURL"]).replace(
+            "https://", "http://"
+        )
+        response = self.post_payload(notification)
+        self.assertBadRequest(response, "Invalid payload")
+
+    @patch("django_sns_view.views.confirm_subscription")
+    def test_http_subscribe_url(self, mock: MagicMock) -> None:
+        """Test that the subscribe URL must use https"""
+        confirmation = deepcopy(SNS_SUBSCRIPTION_NOTIFICATION)
+        confirmation["SubscribeURL"] = str(confirmation["SubscribeURL"]).replace(
+            "https://", "http://"
+        )
+        response = self.post_payload(confirmation)
+        self.assertBadRequest(response, "Invalid payload")
+        mock.assert_not_called()
+
+    @patch.object(SNSEndpoint, "handle_message")
+    def test_http_unsubscribe_url(self, mock: MagicMock) -> None:
+        """Test that the unsubscribe URL may use http, since it is never fetched"""
+        notification = deepcopy(SNS_NOTIFICATION)
+        notification["UnsubscribeURL"] = str(notification["UnsubscribeURL"]).replace(
+            "https://", "http://"
+        )
+        self.assertEqual(self.post_payload(notification).status_code, 200)
+        mock.assert_called_once()
 
     @patch.object(SNSEndpoint, "handle_message")
     def test_china_region_certificate_host(self, mock: MagicMock) -> None:
