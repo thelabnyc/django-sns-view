@@ -164,12 +164,14 @@ class SNSEndpointTestCase(SNSBaseTest):
     @patch("django_sns_view.views.confirm_subscription")
     def test_http_subscribe_url(self, mock: MagicMock) -> None:
         """Test that the subscribe URL must use https"""
-        confirmation = deepcopy(SNS_SUBSCRIPTION_NOTIFICATION)
-        confirmation["SubscribeURL"] = str(confirmation["SubscribeURL"]).replace(
-            "https://", "http://"
-        )
-        response = self.post_payload(confirmation)
-        self.assertBadRequest(response, "Invalid payload")
+        for payload in (SNS_SUBSCRIPTION_NOTIFICATION, SNS_UNSUBSCRIBE_NOTIFICATION):
+            with self.subTest(type=payload["Type"]):
+                message = deepcopy(payload)
+                message["SubscribeURL"] = str(message["SubscribeURL"]).replace(
+                    "https://", "http://"
+                )
+                response = self.post_payload(message)
+                self.assertBadRequest(response, "Invalid payload")
         mock.assert_not_called()
 
     @patch.object(SNSEndpoint, "handle_message")

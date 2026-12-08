@@ -29,7 +29,7 @@ class SubscriptionConfirmation(BaseSNSPayload):
 class UnsubscribeConfirmation(BaseSNSPayload):
     Type: Literal["UnsubscribeConfirmation"]
     Token: str
-    SubscribeURL: pydantic.HttpUrl
+    SubscribeURL: HttpsUrl
 
 
 class Notification(BaseSNSPayload):
