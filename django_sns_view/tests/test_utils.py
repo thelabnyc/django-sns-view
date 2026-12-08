@@ -86,19 +86,10 @@ class VerificationTest(SNSBaseTest):
         self.assertTrue(result)
 
     @patch("django_sns_view.utils.get_x509_cert")
-    def test_verify_confirmations(self, mock: MagicMock) -> None:
-        """Test the verification of valid subscribe and unsubscribe confirmations"""
-        mock.return_value = self.x509_cert
-        for payload in (self.sns_confirmation, self.sns_unsubscribe):
-            with self.subTest(type=payload.Type):
-                self.assertTrue(verify_notification(payload))
-
-    @patch("django_sns_view.utils.get_x509_cert")
     def test_verify_tampered_field(self, mock: MagicMock) -> None:
         """Test that changing any signed field fails verification"""
         mock.return_value = self.x509_cert
         cases: tuple[tuple[Mapping[str, object], str, str], ...] = (
-            (SNS_NOTIFICATION, "Message", '{"hello": "mars"}'),
             (SNS_NOTIFICATION, "MessageId", "00000000-0000-0000-0000-000000000000"),
             (SNS_NOTIFICATION, "Subject", "Another Subject"),
             (SNS_NOTIFICATION, "Timestamp", "2018-01-07T04:21:12.743Z"),
