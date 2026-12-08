@@ -1,5 +1,22 @@
 # Changes
 
+## v0.4.1 (2026-12-08)
+
+### Fix
+
+- address review (#38819)
+- require https for SubscribeURL in unsubscribe confirmations too (#38819)
+- add a timeout and refuse redirects when fetching from SNS (#38819)
+- check the topic allowlist against the signed TopicArn (#38819)
+- require https for SigningCertURL and SubscribeURL (#38819)
+- anchor the default SNS host pattern for both fetched URLs (#38819)
+- **deps**: update dependency cryptography to >=51.0.1
+- **deps**: lock cryptography 51.0.0, past the minimum release age
+- **deps**: update dependency cryptography to v51
+- **deps**: update dependency pydantic to >=2.14.4,<3.0.0
+- **deps**: update dependency pydantic to >=2.14.3,<3.0.0
+- **deps**: update dependency pydantic to >=2.14.2,<3.0.0
+
 ## v0.4.0 (2026-10-30)
 
 ### Feat
