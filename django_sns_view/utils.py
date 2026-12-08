@@ -19,6 +19,7 @@ from .types import AnySNSPayload, SubscriptionConfirmation
 logger = logging.getLogger(__name__)
 
 DEFAULT_SNS_HOST_PATTERN: Final = r"^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$"
+REQUEST_TIMEOUT_SECONDS: Final = 10
 
 NOTIFICATION_HASH_FORMAT = """Message
 {Message}
@@ -80,7 +81,11 @@ def confirm_subscription(payload: SubscriptionConfirmation) -> HttpResponse:
         return HttpResponseBadRequest("Improper Subscription Domain")
 
     try:
-        response = requests.get(str(payload.SubscribeURL))
+        response = requests.get(
+            str(payload.SubscribeURL),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
+        )
         response.raise_for_status()
     except HTTPError as e:
         logger.error(
@@ -138,13 +143,13 @@ def get_x509_cert(cert_url: str) -> x509.Certificate:
     cache
     """
     try:
-        response = requests.get(cert_url)
+        response = requests.get(
+            cert_url, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=False
+        )
         response.raise_for_status()
     except HTTPError as e:
         logger.error("Unable to fetch the keyfile: %s", e)
         raise
     pemfile = smart_bytes(response.text)
-    # Extract the first certificate in the file and confirm it's a valid
-    # PEM certificate
     cert = x509.load_pem_x509_certificate(pemfile)
     return cert

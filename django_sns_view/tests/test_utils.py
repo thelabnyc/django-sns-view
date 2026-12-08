@@ -5,7 +5,12 @@ from django.test import override_settings
 from requests.exceptions import HTTPError
 
 from ..types import SubscriptionConfirmation
-from ..utils import confirm_subscription, get_x509_cert, verify_notification
+from ..utils import (
+    REQUEST_TIMEOUT_SECONDS,
+    confirm_subscription,
+    get_x509_cert,
+    verify_notification,
+)
 from .helpers import SNSBaseTest
 from .test_data.notifications import SNS_SUBSCRIPTION_NOTIFICATION
 
@@ -25,7 +30,11 @@ class VerificationTest(SNSBaseTest):
         responsemock.text = self.pemfile
         result = get_x509_cert("http://www.fakeurl.com")
 
-        mock.assert_called_with("http://www.fakeurl.com")
+        mock.assert_called_with(
+            "http://www.fakeurl.com",
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
+        )
         self.assertIsInstance(result, x509.Certificate)
 
     @patch("django_sns_view.utils.requests.get")
@@ -68,7 +77,11 @@ class ConfirmSubscriptionTest(SNSBaseTest):
 
         response = confirm_subscription(self.sns_confirmation)
 
-        mock.assert_called_with(str(self.sns_confirmation.SubscribeURL))
+        mock.assert_called_with(
+            str(self.sns_confirmation.SubscribeURL),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
+        )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content.decode("ascii"), "OK")
 
@@ -82,7 +95,11 @@ class ConfirmSubscriptionTest(SNSBaseTest):
         mock.return_value = mock_resp
 
         self.assertRaises(HTTPError, confirm_subscription, self.sns_confirmation)
-        mock.assert_called_with(str(self.sns_confirmation.SubscribeURL))
+        mock.assert_called_with(
+            str(self.sns_confirmation.SubscribeURL),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            allow_redirects=False,
+        )
 
     @patch("django_sns_view.utils.requests.get")
     def test_bad_url(self, mock: MagicMock) -> None:
