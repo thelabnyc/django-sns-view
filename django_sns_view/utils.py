@@ -123,18 +123,12 @@ def verify_notification(payload: AnySNSPayload) -> bool:
         hash_format = SUBSCRIPTION_HASH_FORMAT
     message = hash_format.format(**payload.model_dump()).encode("utf-8")
 
-    hash_type: hashes.SHA1 | hashes.SHA256
-    if payload.SignatureVersion == "1":
-        hash_type = hashes.SHA1()
-    elif payload.SignatureVersion == "2":
-        hash_type = hashes.SHA256()
-    else:
-        raise ValueError(f"Unknown SignatureVersion: {payload.SignatureVersion}")
-    pss = padding.PKCS1v15()
     try:
         if not isinstance(public_key, RSAPublicKey):
             raise ValueError(f"Unknown key type: {public_key}")  # noqa: TRY004
-        public_key.verify(payload.Signature, message, pss, hash_type)
+        public_key.verify(
+            payload.Signature, message, padding.PKCS1v15(), hashes.SHA256()
+        )
     except InvalidSignature as e:
         logger.error("Verification of signature raised an Error: %s", e)
         return False

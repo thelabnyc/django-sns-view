@@ -147,6 +147,26 @@ class SNSEndpointTestCase(SNSBaseTest):
         self.assertEqual(handle.call_count, 2)
         get.assert_called_once()
 
+    @patch.object(SNSEndpoint, "handle_message")
+    @patch("django_sns_view.utils.requests.get")
+    def test_signature_version_1(self, get: MagicMock, handle: MagicMock) -> None:
+        """Test that SHA-1 signed messages are refused, with or without verification"""
+        payloads = (
+            SNS_NOTIFICATION,
+            SNS_SUBSCRIPTION_NOTIFICATION,
+            SNS_UNSUBSCRIBE_NOTIFICATION,
+        )
+        for verify in (True, False):
+            for payload in payloads:
+                with (
+                    self.subTest(verify=verify, type=payload["Type"]),
+                    self.settings(SNS_VERIFY_CERTIFICATE=verify),
+                ):
+                    response = self.post_payload({**payload, "SignatureVersion": "1"})
+                    self.assertBadRequest(response, "Invalid payload")
+        get.assert_not_called()
+        handle.assert_not_called()
+
     @override_settings(SNS_VERIFY_CERTIFICATE=True)
     @patch.object(SNSEndpoint, "handle_message")
     @patch("django_sns_view.utils.get_x509_cert")
