@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Final
 import logging
 import re
 
@@ -16,6 +17,8 @@ import requests
 from .types import AnySNSPayload, SubscriptionConfirmation
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_SNS_HOST_PATTERN: Final = r"^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$"
 
 NOTIFICATION_HASH_FORMAT = """Message
 {Message}
@@ -68,7 +71,7 @@ def confirm_subscription(payload: SubscriptionConfirmation) -> HttpResponse:
     pattern = getattr(
         settings,
         "SNS_SUBSCRIBE_DOMAIN_REGEX",
-        r"sns.[a-z0-9\-]+.amazonaws.com$",
+        DEFAULT_SNS_HOST_PATTERN,
     )
     if not payload.SubscribeURL.host or not re.search(
         pattern, payload.SubscribeURL.host

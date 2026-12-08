@@ -1,12 +1,19 @@
 from unittest.mock import MagicMock, Mock, patch
 
 from cryptography import x509
-from django.conf import settings
+from django.test import override_settings
 from requests.exceptions import HTTPError
-import pydantic
 
+from ..types import SubscriptionConfirmation
 from ..utils import confirm_subscription, get_x509_cert, verify_notification
 from .helpers import SNSBaseTest
+from .test_data.notifications import SNS_SUBSCRIPTION_NOTIFICATION
+
+
+def make_confirmation(subscribe_url: str) -> SubscriptionConfirmation:
+    return SubscriptionConfirmation.model_validate(
+        {**SNS_SUBSCRIPTION_NOTIFICATION, "SubscribeURL": subscribe_url}
+    )
 
 
 class VerificationTest(SNSBaseTest):
@@ -77,16 +84,38 @@ class ConfirmSubscriptionTest(SNSBaseTest):
         self.assertRaises(HTTPError, confirm_subscription, self.sns_confirmation)
         mock.assert_called_with(str(self.sns_confirmation.SubscribeURL))
 
-    def test_bad_url(self) -> None:
+    @patch("django_sns_view.utils.requests.get")
+    def test_bad_url(self, mock: MagicMock) -> None:
         """Test to make sure an invalid URL isn't requested"""
-        old_setting = getattr(settings, "SNS_SUBSCRIBE_DOMAIN_REGEX", None)
-        settings.SNS_SUBSCRIBE_DOMAIN_REGEX = r"sns.[a-z0-9\-]+.amazonaws.com$"
-        notification = self.sns_confirmation.model_copy()
-        notification.SubscribeURL = pydantic.HttpUrl("http://anon.amazonaws.com")
-        result = confirm_subscription(notification)
+        hosts = (
+            "anon.amazonaws.com",
+            "sns-a-amazonaws.com",
+            "evil.example.sns-x-amazonaws.com",
+        )
+        for host in hosts:
+            with self.subTest(host=host):
+                result = confirm_subscription(make_confirmation(f"https://{host}/"))
+                self.assertEqual(result.status_code, 400)
+                self.assertEqual(
+                    result.content.decode("ascii"), "Improper Subscription Domain"
+                )
+        mock.assert_not_called()
 
+    @patch("django_sns_view.utils.requests.get")
+    def test_china_region_subscribe_host(self, mock: MagicMock) -> None:
+        """Test a subscribe host in an AWS China region"""
+        url = "https://sns.cn-north-1.amazonaws.com.cn/?Action=ConfirmSubscription"
+        result = confirm_subscription(make_confirmation(url))
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(mock.call_args.args, (url,))
+
+    @override_settings(SNS_SUBSCRIBE_DOMAIN_REGEX=r"\.example\.com$")
+    @patch("django_sns_view.utils.requests.get")
+    def test_custom_subscribe_host_pattern(self, mock: MagicMock) -> None:
+        """Test that a custom pattern replaces the default"""
+        result = confirm_subscription(make_confirmation("https://sns.example.com/"))
+        self.assertEqual(result.status_code, 200)
+
+        result = confirm_subscription(self.sns_confirmation)
         self.assertEqual(result.status_code, 400)
-        self.assertEqual(result.content.decode("ascii"), "Improper Subscription Domain")
-
-        if old_setting is not None:
-            settings.SNS_SUBSCRIBE_DOMAIN_REGEX = old_setting
+        mock.assert_called_once()
