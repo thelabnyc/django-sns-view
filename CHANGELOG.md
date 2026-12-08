@@ -1,5 +1,17 @@
 # Changes
 
+## v0.5.0 (2026-12-08)
+
+### BREAKING CHANGE
+
+- messages signed with SignatureVersion 1 are refused.
+Topics must set SignatureVersion to 2.
+
+### Fix
+
+- address review (#38819)
+- refuse SNS signature version 1 (#38819)
+
 ## v0.4.1 (2026-12-08)
 
 ### Fix
