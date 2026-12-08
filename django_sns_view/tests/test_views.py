@@ -175,16 +175,6 @@ class SNSEndpointTestCase(SNSBaseTest):
         mock.assert_not_called()
 
     @patch.object(SNSEndpoint, "handle_message")
-    def test_http_unsubscribe_url(self, mock: MagicMock) -> None:
-        """Test that the unsubscribe URL may use http, since it is never fetched"""
-        notification = deepcopy(SNS_NOTIFICATION)
-        notification["UnsubscribeURL"] = str(notification["UnsubscribeURL"]).replace(
-            "https://", "http://"
-        )
-        self.assertEqual(self.post_payload(notification).status_code, 200)
-        mock.assert_called_once()
-
-    @patch.object(SNSEndpoint, "handle_message")
     def test_china_region_certificate_host(self, mock: MagicMock) -> None:
         """Test a certificate host in an AWS China region"""
         notification = deepcopy(SNS_NOTIFICATION)

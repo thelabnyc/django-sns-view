@@ -64,6 +64,18 @@ Type
 """
 
 
+def fetch_sns_url(url: str) -> requests.Response:
+    response = requests.get(url, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=False)
+    response.raise_for_status()
+    # raise_for_status() lets a 3xx through, and redirects are not followed.
+    if not 200 <= response.status_code < 300:
+        raise HTTPError(
+            f"{response.status_code} Unexpected status for url: {url}",
+            response=response,
+        )
+    return response
+
+
 def confirm_subscription(payload: SubscriptionConfirmation) -> HttpResponse:
     """
     Confirm subscription request by making a
@@ -81,12 +93,7 @@ def confirm_subscription(payload: SubscriptionConfirmation) -> HttpResponse:
         return HttpResponseBadRequest("Improper Subscription Domain")
 
     try:
-        response = requests.get(
-            str(payload.SubscribeURL),
-            timeout=REQUEST_TIMEOUT_SECONDS,
-            allow_redirects=False,
-        )
-        response.raise_for_status()
+        fetch_sns_url(str(payload.SubscribeURL))
     except HTTPError as e:
         logger.error(
             "HTTP verification Error",
@@ -143,10 +150,7 @@ def get_x509_cert(cert_url: str) -> x509.Certificate:
     cache
     """
     try:
-        response = requests.get(
-            cert_url, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=False
-        )
-        response.raise_for_status()
+        response = fetch_sns_url(cert_url)
     except HTTPError as e:
         logger.error("Unable to fetch the keyfile: %s", e)
         raise

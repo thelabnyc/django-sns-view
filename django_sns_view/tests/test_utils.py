@@ -1,8 +1,9 @@
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 
 from cryptography import x509
 from django.test import override_settings
 from requests.exceptions import HTTPError
+import requests
 
 from ..types import SubscriptionConfirmation
 from ..utils import (
@@ -21,13 +22,22 @@ def make_confirmation(subscribe_url: str) -> SubscriptionConfirmation:
     )
 
 
+def make_response(status_code: int, content: bytes = b"") -> requests.Response:
+    response = requests.Response()
+    response.status_code = status_code
+    response._content = content
+    return response
+
+
 class VerificationTest(SNSBaseTest):
+    def setUp(self) -> None:
+        get_x509_cert.cache_clear()
+        self.addCleanup(get_x509_cert.cache_clear)
+
     @patch("django_sns_view.utils.requests.get")
     def test_get_x509_cert(self, mock: MagicMock) -> None:
         """Test the get_pemfile util"""
-        responsemock = Mock()
-        mock.return_value = responsemock
-        responsemock.text = self.pemfile
+        mock.return_value = make_response(200, self.pemfile)
         result = get_x509_cert("http://www.fakeurl.com")
 
         mock.assert_called_with(
@@ -40,15 +50,20 @@ class VerificationTest(SNSBaseTest):
     @patch("django_sns_view.utils.requests.get")
     def test_bad_keyfile(self, mock: MagicMock) -> None:
         """Test a non-valid keyfile"""
-        responsemock = Mock()
-        responsemock.read.return_value = "Not A Certificate"
-        mock.return_value = responsemock
+        mock.return_value = make_response(200, b"Not A Certificate")
 
         with self.assertRaises(ValueError) as context_manager:
             get_x509_cert("http://www.fakeurl.com")
 
         the_exception = context_manager.exception
         self.assertTrue(the_exception.args[0].startswith("Unable to load PEM file"))
+
+    @patch("django_sns_view.utils.requests.get")
+    def test_redirected_keyfile(self, mock: MagicMock) -> None:
+        """Test that a redirect is a failed certificate fetch"""
+        mock.return_value = make_response(302)
+        with self.assertRaises(HTTPError):
+            get_x509_cert("https://sns.us-east-1.amazonaws.com/cert.pem")
 
     @patch("django_sns_view.utils.get_x509_cert")
     def test_verify_notification_with_subject(self, mock: MagicMock) -> None:
@@ -69,11 +84,7 @@ class ConfirmSubscriptionTest(SNSBaseTest):
     @patch("django_sns_view.utils.requests.get")
     def test_successful_confirm_subscription(self, mock: MagicMock) -> None:
         """Test a successful subscription confirmation"""
-        mock_resp = Mock()
-        mock_resp.raise_for_status = Mock()
-        mock_resp.status_code = 200
-
-        mock.return_value = mock_resp
+        mock.return_value = make_response(200)
 
         response = confirm_subscription(self.sns_confirmation)
 
@@ -88,11 +99,7 @@ class ConfirmSubscriptionTest(SNSBaseTest):
     @patch("django_sns_view.utils.requests.get")
     def test_fail_confirm_subscription(self, mock: MagicMock) -> None:
         """Test a successful subscription confirmation"""
-        mock_resp = Mock()
-        mock_resp.raise_for_status = Mock()
-        mock_resp.raise_for_status.side_effect = HTTPError("site is down")
-        mock_resp.status_code = 503
-        mock.return_value = mock_resp
+        mock.return_value = make_response(503)
 
         self.assertRaises(HTTPError, confirm_subscription, self.sns_confirmation)
         mock.assert_called_with(
@@ -100,6 +107,12 @@ class ConfirmSubscriptionTest(SNSBaseTest):
             timeout=REQUEST_TIMEOUT_SECONDS,
             allow_redirects=False,
         )
+
+    @patch("django_sns_view.utils.requests.get")
+    def test_redirected_confirm_subscription(self, mock: MagicMock) -> None:
+        """Test that a redirect is a failed subscription confirmation"""
+        mock.return_value = make_response(302)
+        self.assertRaises(HTTPError, confirm_subscription, self.sns_confirmation)
 
     @patch("django_sns_view.utils.requests.get")
     def test_bad_url(self, mock: MagicMock) -> None:
@@ -122,6 +135,7 @@ class ConfirmSubscriptionTest(SNSBaseTest):
     def test_china_region_subscribe_host(self, mock: MagicMock) -> None:
         """Test a subscribe host in an AWS China region"""
         url = "https://sns.cn-north-1.amazonaws.com.cn/?Action=ConfirmSubscription"
+        mock.return_value = make_response(200)
         result = confirm_subscription(make_confirmation(url))
         self.assertEqual(result.status_code, 200)
         self.assertEqual(mock.call_args.args, (url,))
@@ -130,6 +144,7 @@ class ConfirmSubscriptionTest(SNSBaseTest):
     @patch("django_sns_view.utils.requests.get")
     def test_custom_subscribe_host_pattern(self, mock: MagicMock) -> None:
         """Test that a custom pattern replaces the default"""
+        mock.return_value = make_response(200)
         result = confirm_subscription(make_confirmation("https://sns.example.com/"))
         self.assertEqual(result.status_code, 200)
 
