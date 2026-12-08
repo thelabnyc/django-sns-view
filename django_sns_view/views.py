@@ -36,22 +36,23 @@ class SNSEndpoint(View):
         """
         Validate and handle an SNS message.
         """
-        # Check the topic if specified by a settings key
         topic_allowlist = self.get_topic_allowlist()
         if topic_allowlist is not None:
             if self.topic_type_header not in request.META:
                 return HttpResponseBadRequest("No TopicArn Header")
-
-            # Check to see if the topic is in the settings
             if request.META[self.topic_type_header] not in topic_allowlist:
                 return HttpResponseBadRequest("Bad Topic")
 
-        # Parse and validate the request body
         try:
             payload = SNSPayload.model_validate_json(request.body).root
         except pydantic_core.ValidationError:
             logger.exception("Invalid payload")
             return HttpResponseBadRequest("Invalid payload")
+
+        # The header is not signed; the body's TopicArn is.
+        if topic_allowlist is not None and payload.TopicArn not in topic_allowlist:
+            logger.warning("Topic not allowed %s", payload.TopicArn)
+            return HttpResponseBadRequest("Bad Topic")
 
         pattern = self.get_cert_domain_pattern()
         if not payload.SigningCertURL.host or not re.search(

@@ -11,7 +11,11 @@ from django.test.utils import override_settings
 from ..types import Notification
 from ..views import SNSEndpoint
 from .helpers import SNSBaseTest
-from .test_data.notifications import SNS_NOTIFICATION, SNS_SUBSCRIPTION_NOTIFICATION
+from .test_data.notifications import (
+    SNS_NOTIFICATION,
+    SNS_SUBSCRIPTION_NOTIFICATION,
+    SNS_UNSUBSCRIBE_NOTIFICATION,
+)
 
 
 @override_settings(SNS_VERIFY_CERTIFICATE=False)
@@ -83,6 +87,39 @@ class SNSEndpointTestCase(SNSBaseTest):
             response.content.decode("ascii"),  # type:ignore[attr-defined]
             "Bad Topic",
         )
+
+    @override_settings(
+        SNS_VERIFY_CERTIFICATE=True,
+        SNS_TEST_TOPIC_ARN=["arn:aws:sns:us-west-2:123456789012:MyTopic"],
+    )
+    @patch.object(SNSEndpoint, "topic_settings_key", "SNS_TEST_TOPIC_ARN")
+    @patch("django_sns_view.views.confirm_subscription")
+    @patch("django_sns_view.views.verify_notification")
+    def test_signed_topic_not_allowed(
+        self, verify: MagicMock, confirm: MagicMock
+    ) -> None:
+        """Test an allowed topic in the header with a body from another topic"""
+        payloads = (
+            SNS_NOTIFICATION,
+            SNS_SUBSCRIPTION_NOTIFICATION,
+            SNS_UNSUBSCRIBE_NOTIFICATION,
+        )
+        for payload in payloads:
+            with self.subTest(type=payload["Type"]):
+                response = self.post_payload(payload)
+                self.assertBadRequest(response, "Bad Topic")
+        verify.assert_not_called()
+        confirm.assert_not_called()
+
+    @override_settings(SNS_TEST_TOPIC_ARN=[SNS_NOTIFICATION["TopicArn"]])
+    @patch.object(SNSEndpoint, "topic_settings_key", "SNS_TEST_TOPIC_ARN")
+    @patch.object(SNSEndpoint, "handle_message")
+    def test_signed_topic_allowed(self, mock: MagicMock) -> None:
+        """Test a topic that is allowed in both the header and the body"""
+        self.request.META["HTTP_X_AMZ_SNS_TOPIC_ARN"] = SNS_NOTIFICATION["TopicArn"]
+        response = self.post_payload(SNS_NOTIFICATION)
+        self.assertEqual(response.status_code, 200)
+        mock.assert_called_once()
 
     def test_invalid_notification_json(self) -> None:
         """Test if the notification does not have a JSON body"""
